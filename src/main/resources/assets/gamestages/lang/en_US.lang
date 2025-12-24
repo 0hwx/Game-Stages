@@ -1,0 +1,24 @@
+commands.gamestage.usage=/gamestage <add|remove|info|clear|reload|check> [player] [stage]
+
+
+commands.gamestage.add.success=Stage %1$s unlocked for %2$s!
+commands.gamestage.remove.success=Stage %1$s removed for %2$s!
+commands.gamestage.clear.success=All stages cleared from %1$s.
+commands.gamestage.reload.success=Game stages and fake players reloaded.
+
+commands.gamestage.info.stages=%1$s has the following stages: %2$s
+commands.gamestage.info.empty=%1$s has no stages unlocked.
+
+
+commands.gamestage.add.target=You unlocked stage %s!
+commands.gamestage.remove.target=You lost access to stage %s!
+commands.gamestage.check.failure=%s does not have stage %s
+commands.gamestage.check.success=%s has stage %s
+commands.gamestage.clear.target=You lost %d stages!
+commands.gamestage.playeronly=Sorry, this command can only be used by players!
+
+commands.gamestage.reloadfakes.info=Reloaded fake player stages.
+commands.gamestage.reloadknown.info=Loaded %d known stages.
+
+commands.gamestage.all.target=You have unlocked all known stages!
+commands.gamestage.all.sender=%s has unlocked all known stages!

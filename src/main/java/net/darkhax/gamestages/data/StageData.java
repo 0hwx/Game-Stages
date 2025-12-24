@@ -1,81 +1,81 @@
 package net.darkhax.gamestages.data;
 
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
+import net.minecraft.nbt.NBTTagString;
+import net.minecraftforge.common.util.Constants;
+
 public class StageData implements IStageData {
-    
+
     public static final String TAG_STAGES = "Stages";
     private final Set<String> unlockedStages = new HashSet<>();
-    
+
     @Override
-    public Collection<String> getStages () {
-        
+    public Collection<String> getStages() {
+
         return Collections.unmodifiableCollection(this.unlockedStages);
     }
-    
+
     @Override
-    public boolean hasStage (String stage) {
-        
+    public boolean hasStage(String stage) {
+
         return this.unlockedStages.contains(stage.toLowerCase());
     }
-    
+
     @Override
-    public void addStage (String stage) {
-        
+    public void addStage(String stage) {
+
         this.unlockedStages.add(stage.toLowerCase());
     }
-    
+
     @Override
-    public void removeStage (String stage) {
-        
+    public void removeStage(String stage) {
+
         this.unlockedStages.remove(stage.toLowerCase());
     }
-    
+
     @Override
-    public void clear () {
-        
+    public void clear() {
+
         this.unlockedStages.clear();
     }
-    
+
     @Override
-    public void readFromNBT (CompoundTag tag) {
-        
-        final ListTag list = tag.getList(TAG_STAGES, Tag.TAG_STRING);
-        
-        for (int tagIndex = 0; tagIndex < list.size(); tagIndex++) {
-            
-            this.addStage(list.getString(tagIndex));
+    public void readFromNBT(NBTTagCompound tag) {
+
+        final NBTTagList list = tag.getTagList(TAG_STAGES, Constants.NBT.TAG_STRING);
+
+        for (int tagIndex = 0; tagIndex < list.tagCount(); tagIndex++) {
+
+            this.addStage(list.getStringTagAt(tagIndex));
         }
     }
-    
+
     @Override
-    public CompoundTag writeToNBT () {
-        
-        final CompoundTag tag = new CompoundTag();
-        
-        final ListTag list = new ListTag();
-        
+    public NBTTagCompound writeToNBT() {
+
+        final NBTTagCompound tag = new NBTTagCompound();
+
+        final NBTTagList list = new NBTTagList();
+
         for (final String stage : this.unlockedStages) {
-            
-            list.add(StringTag.valueOf(stage));
+
+            list.appendTag(new NBTTagString(stage));
         }
-        
-        tag.put(TAG_STAGES, list);
-        
+
+        tag.setTag(TAG_STAGES, list);
+
         return tag;
     }
-    
+
     @Override
-    public String toString () {
-        
+    public String toString() {
+
         return "StageData [unlockedStages=" + this.unlockedStages + "]";
     }
 }

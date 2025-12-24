@@ -1,22 +1,5 @@
 package net.darkhax.gamestages.data;
 
-import com.google.common.io.Files;
-import com.google.gson.Gson;
-import net.darkhax.gamestages.GameStageHelper;
-import net.darkhax.gamestages.GameStages;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtIo;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
-
-import javax.annotation.Nullable;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -28,7 +11,24 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-@EventBusSubscriber(modid = "gamestages")
+import javax.annotation.Nullable;
+
+import net.darkhax.gamestages.GameStageHelper;
+import net.darkhax.gamestages.GameStages;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+
+import com.google.common.io.Files;
+import com.google.gson.Gson;
+
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+
+// @EventBusSubscriber(modid = "gamestages")
 public class GameStageSaveHandler {
 
     /**
@@ -66,7 +66,7 @@ public class GameStageSaveHandler {
      * A reference to the client's current stage data. This will be overridden every time the player joins a save
      * instance.
      */
-    @OnlyIn(Dist.CLIENT)
+    @SideOnly(Side.CLIENT)
     private static IStageData clientData;
 
     /**
@@ -75,28 +75,31 @@ public class GameStageSaveHandler {
      * @param event The forge event.
      */
     @SubscribeEvent
-    public static void onPlayerLoad(PlayerEvent.LoadFromFile event) {
+    public void onPlayerLoad(PlayerEvent.LoadFromFile event) {
 
-        final File playerFile = getPlayerFile(event.getPlayerDirectory(), event.getPlayerUUID());
+        final File playerFile = getPlayerFile(event.playerDirectory, event.playerUUID);
         final IStageData playerData = new StageData();
 
         if (playerFile.exists()) {
 
             try {
-
-                final CompoundTag tag = NbtIo.readCompressed(playerFile.toPath(), NbtAccounter.unlimitedHeap());
+                final NBTTagCompound tag = CompressedStreamTools.read(playerFile);
                 playerData.readFromNBT(tag);
-                GameStages.LOG.debug("Loaded {} stages for {}.", playerData.getStages().size(), event.getEntity().getName());
+                GameStages.LOG.debug(
+                    "Loaded {} stages for {}.",
+                    playerData.getStages()
+                        .size(),
+                    event.entityPlayer.getDisplayName());
             }
 
             catch (final IOException e) {
 
-                GameStages.LOG.error("Could not read player data for {}.", event.getEntity().getName());
+                GameStages.LOG.error("Could not read player data for {}.", event.entityPlayer.getDisplayName());
                 GameStages.LOG.catching(e);
             }
         }
 
-        GLOBAL_STAGE_DATA.put(event.getEntity().getUUID(), playerData);
+        GLOBAL_STAGE_DATA.put(event.entityPlayer.getPersistentID(), playerData);
     }
 
     /**
@@ -105,22 +108,26 @@ public class GameStageSaveHandler {
      * @param event The Forge event.
      */
     @SubscribeEvent
-    public static void onPlayerSave(PlayerEvent.SaveToFile event) {
+    public void onPlayerSave(PlayerEvent.SaveToFile event) {
 
-        final UUID playerUUID = event.getEntity().getUUID();
+        final UUID playerUUID = event.entityPlayer.getPersistentID();
 
         if (GLOBAL_STAGE_DATA.containsKey(playerUUID)) {
 
             final IStageData playerData = getPlayerData(playerUUID);
-            final File playerFile = getPlayerFile(event.getPlayerDirectory(), event.getPlayerUUID());
-            final CompoundTag tag = playerData.writeToNBT();
+            final File playerFile = getPlayerFile(event.playerDirectory, event.playerUUID);
+            final NBTTagCompound tag = playerData.writeToNBT();
 
             if (tag != null) {
 
                 try {
 
-                    NbtIo.writeCompressed(tag, playerFile.toPath());
-                    GameStages.LOG.debug("Saved {} stages for {}.", playerData.getStages().size(), event.getEntity().getName());
+                    CompressedStreamTools.safeWrite(tag, playerFile);
+                    GameStages.LOG.debug(
+                        "Saved {} stages for {}.",
+                        playerData.getStages()
+                            .size(),
+                        event.entityPlayer.getDisplayName());
                 }
 
                 catch (final IOException e) {
@@ -139,19 +146,20 @@ public class GameStageSaveHandler {
      * @param event The Forge event.
      */
     @SubscribeEvent
-    public static void onPlayerLoggedIn(PlayerLoggedInEvent event) {
+    public void onPlayerLoggedIn(cpw.mods.fml.common.gameevent.PlayerEvent.PlayerLoggedInEvent event) {
 
         // When a player connects to the server, sync their client data with the
         // server's data.
-        if (event.getEntity() instanceof ServerPlayer) {
+        if (event.player instanceof EntityPlayerMP playerMP) {
 
-            GameStageHelper.syncPlayer((ServerPlayer) event.getEntity());
+            GameStageHelper.syncPlayer(playerMP);
         }
     }
 
     /**
      * Looks up a players stage data. This should only be used with real players, fake players use
-     * {@link #getFakeData(String)}. Alternatively, the {@link GameStageHelper#getPlayerData(Player)} can be used to
+     * {@link #getFakeData(String)}. Alternatively, the {@link GameStageHelper#getPlayerData(EntityPlayer)} can be used
+     * to
      * automatically resolve a player.
      *
      * @param uuid The uuid of the player to lookup.
@@ -189,9 +197,11 @@ public class GameStageSaveHandler {
 
         GameStages.LOG.debug("Reloading fakeplayers stage data from {}.", FAKE_PLAYER_STAGE_FILE.getName());
 
-        if (!FAKE_PLAYER_STAGE_FILE.getParentFile().exists()) {
+        if (!FAKE_PLAYER_STAGE_FILE.getParentFile()
+            .exists()) {
 
-            FAKE_PLAYER_STAGE_FILE.getParentFile().mkdirs();
+            FAKE_PLAYER_STAGE_FILE.getParentFile()
+                .mkdirs();
         }
 
         FAKE_STAGE_DATA.clear();
@@ -204,12 +214,14 @@ public class GameStageSaveHandler {
 
                 if (fakePlayers != null) {
 
-                    Arrays.stream(fakePlayers).forEach(GameStageSaveHandler::addFakePlayer);
+                    Arrays.stream(fakePlayers)
+                        .forEach(GameStageSaveHandler::addFakePlayer);
                 }
 
                 else {
 
-                    GameStages.LOG.error("Your fake player stages file is incorrect. Expected an array of fake player entries.");
+                    GameStages.LOG
+                        .error("Your fake player stages file is incorrect. Expected an array of fake player entries.");
                 }
             }
 
@@ -228,9 +240,11 @@ public class GameStageSaveHandler {
 
         GameStages.LOG.debug("Reloading known stages data from {}.", KNOWN_STAGES_FILE.getName());
 
-        if (!KNOWN_STAGES_FILE.getParentFile().exists()) {
+        if (!KNOWN_STAGES_FILE.getParentFile()
+            .exists()) {
 
-            KNOWN_STAGES_FILE.getParentFile().mkdirs();
+            KNOWN_STAGES_FILE.getParentFile()
+                .mkdirs();
         }
 
         KNOWN_STAGES.clear();
@@ -252,7 +266,9 @@ public class GameStageSaveHandler {
 
                         else {
 
-                            GameStages.LOG.error("Rejected an invalid stage name of {}. It will not be usable. Stage names must be under 64 characters and may only include alphanumeric characters, underscores, and colons.", stageName);
+                            GameStages.LOG.error(
+                                "Rejected an invalid stage name of {}. It will not be usable. Stage names must be under 64 characters and may only include alphanumeric characters, underscores, and colons.",
+                                stageName);
                         }
                     }
                 }
@@ -317,7 +333,7 @@ public class GameStageSaveHandler {
 
     /**
      * Gets data for a fake player. Real players should use {@link #getPlayerData(UUID)} Alternatively
-     * {@link GameStageHelper#getPlayerData(Player)} can be used to automatically resolve players.
+     * {@link GameStageHelper#getPlayerData(EntityPlayer)} can be used to automatically resolve players.
      *
      * @param fakePlayerName The name of the fake player.
      * @return The fake players stage data, or the default value if one does not exist.
@@ -353,7 +369,7 @@ public class GameStageSaveHandler {
      *
      * @return The current client side stage data.
      */
-    @OnlyIn(Dist.CLIENT)
+    @SideOnly(Side.CLIENT)
     public static IStageData getClientData() {
 
         return clientData;
@@ -364,7 +380,7 @@ public class GameStageSaveHandler {
      *
      * @param stageData The stage data for the client.
      */
-    @OnlyIn(Dist.CLIENT)
+    @SideOnly(Side.CLIENT)
     public static void setClientData(IStageData stageData) {
 
         clientData = stageData;
